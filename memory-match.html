@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ambeco – Memory Match Kue Tradisional</title>
+    <meta name="description" content="Game memory match dengan pilihan level, timer, dan share skor (gambar & WhatsApp)." />
+    <style>
+        :root{
+            --bg:#fff8e1; /* amber-50 */
+            --ink:#3a2c1a; /* cokelat */
+            --muted:#6d4c41; /* cokelat lembut */
+            --brand:#22c55e; /* green */
+            --brand2:#06b6d4; /* cyan */
+            --warn:#ef4444;
+            --card:#ffffff;
+            --radius:18px;
+            --shadow:0 10px 30px rgba(0,0,0,.08);
+        }
+        *{box-sizing:border-box}
+        body{margin:0;background:var(--bg);font-family:ui-rounded, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans";color:var(--ink)}
+        .wrap{max-width:960px;margin:0 auto;padding:16px}
+        header{display:flex;align-items:center;justify-content:space-between;margin:8px 0 12px 0}
+        .logo{font-weight:900;font-size:18px}
+        .screen{display:none}
+        .show{display:block}
+        .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+
+        /* Start screen */
+        #start .hero{display:grid;gap:16px;align-items:center;grid-template-columns:1fr}
+        #start img.hero-img{width:100%;max-width:520px;margin:0 auto;border-radius:24px;box-shadow:var(--shadow)}
+        .title{font-weight:900;font-size:28px}
+        .subtitle{color:var(--muted)}
+        .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+        .level{display:flex;gap:8px}
+        .level button{padding:12px 16px;border:0;border-radius:14px;background:#e2e8f0;color:#0f172a;font-weight:700;cursor:pointer}
+        .level button.active{background:linear-gradient(90deg,var(--brand),var(--brand2));color:white}
+        .actions{display:flex;gap:10px;flex-wrap:wrap}
+        .btn{appearance:none;border:0;border-radius:14px;padding:14px 18px;font-weight:900;color:white;background:#0f172a;cursor:pointer}
+        .btn.primary{background:linear-gradient(90deg,var(--brand),var(--brand2))}
+        .btn.ghost{background:#e2e8f0;color:#0f172a}
+
+        /* Game board */
+        #hud{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+        .pill{background:#f1f5f9;padding:8px 12px;border-radius:999px;font-weight:800}
+        .grid{display:grid;gap:10px}
+        .grid[data-level="1"]{grid-template-columns:repeat(4,1fr)}
+        .grid[data-level="2"]{grid-template-columns:repeat(4,1fr)}
+        .grid[data-level="3"]{grid-template-columns:repeat(5,1fr)}
+        .tile{position:relative;aspect-ratio:1/1;border-radius:16px;overflow:hidden;cursor:pointer;transform-style:preserve-3d}
+        .front,.back{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transition:transform .35s ease;backface-visibility:hidden}
+        
+        /* Rotasi default agar kartu tertutup di awal */
+        .front{
+            background-color: white;
+            background-image: url('https://i.imgur.com/zU7OvSj.png');
+            background-size: cover;
+            background-position: center;
+            transform: rotateY(0deg); /* Sisi depan (logo) menghadap ke pemain */
+        }
+        .back{
+            background-color: #ffffff;
+            transform: rotateY(180deg); /* Sisi belakang (gambar kue) menghadap ke dalam */
+        }
+
+        /* Rotasi saat kartu di-flip */
+        .tile.flipped .front{transform:rotateY(180deg)} /* Sisi depan diputar 180 derajat */
+        .tile.flipped .back{transform:rotateY(0deg)} /* Sisi belakang diputar ke depan */
+
+        .tile img{width:100%;height:100%;object-fit:cover}
+
+        /* Score screen */
+        #score .share-wrap{display:flex;flex-direction:column;gap:12px;align-items:center}
+        #shareCard{width:640px;max-width:100%;border-radius:24px;overflow:hidden;background:linear-gradient(135deg,#fff3cd,#ffe0f0);
+            padding:24px;box-shadow:var(--shadow);border:6px solid rgba(255,255,255,.6)}
+        #shareCard .heading{font-size:20px;font-weight:900;margin:0 0 8px}
+        #shareCard .big{font-size:40px;font-weight:900;margin:6px 0}
+        #shareCard .badge{display:inline-block;padding:8px 14px;border-radius:999px;background:#0ea5e9;color:white;font-weight:900}
+        #sharePreview{max-width:720px;width:100%}
+
+        footer{margin:24px 0;color:#6b7280;font-size:12px;text-align:center}
+
+        @media (min-width:740px){
+            #start .hero{grid-template-columns:1.1fr .9fr}
+            .grid{grid-template-columns:repeat(5,1fr)}
+        }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <header>
+            <div class="logo">🍩 Ambeco Memory Match</div>
+            <div id="deckName" class="pill">Tema: Kue Tradisional</div>
+        </header>
+
+        <section id="start" class="screen show card">
+            <div class="hero">
+                <img class="hero-img" id="heroImg" src="https://i.imgur.com/zU7OvSj.png" alt="Gambar Judul" />
+                <div>
+                    <div class="title">Tebak & Cocokkan Pasangannya!</div>
+                    <p class="subtitle">Pilih level, atasi waktu, dan kumpulkan skor terbaikmu. 😉</p>
+                    <div class="row">
+                        <div><strong>Pilih Level:</strong></div>
+                        <div class="level" id="levelBtns">
+                            <button data-level="1" class="active">Level 1 – 4 Pasang (60s)</button>
+                            <button data-level="2">Level 2 – 6 Pasang (90s)</button>
+                            <button data-level="3">Level 3 – 10 Pasang (120s)</button>
+                        </div>
+                    </div>
+                    <div class="actions">
+                        <button class="btn primary" id="playBtn">▶ Mulai Main</button>
+                        <button class="btn ghost" id="howBtn">Cara Main</button>
+                    </div>
+                    <div id="how" class="subtitle" style="display:none;margin-top:8px">Buka dua kartu. Jika gambarnya sama, pasangan akan tetap terbuka. Selesaikan semua sebelum waktu habis!</div>
+                </div>
+            </div>
+        </section>
+
+        <section id="game" class="screen card">
+            <div id="hud">
+                <div class="pill">⏱️ <span id="time">00:00</span></div>
+                <div class="pill">💫 Cocok: <span id="matchCount">0</span>/<span id="pairTotal">0</span></div>
+                <div class="pill">🎯 Percobaan: <span id="attempts">0</span></div>
+            </div>
+            <div id="board" class="grid"></div>
+        </section>
+
+        <section id="score" class="screen card">
+            <div class="share-wrap">
+                <div id="shareCard">
+                    <div class="heading">🍩 Ambeco Memory Match</div>
+                    <div class="big" id="headline">Skormu</div>
+                    <div id="scoreLine">Kamu menyelesaikan Level 1!</div>
+                    <div id="badge" class="badge">Pecinta Jajan Pasar</div>
+                    <div style="margin-top:8px;color:#334155">Bagikan hasilmu & tantang teman-temanmu!</div>
+                </div>
+                <img id="sharePreview" alt="Preview Gambar Skor" />
+                <div class="row" style="justify-content:center">
+                    <button class="btn primary" id="shareBtn">📤 Share (Share Sheet)</button>
+                    <button class="btn" id="waBtn" style="background:#25D366">WhatsApp</button>
+                    <button class="btn ghost" id="downloadBtn">⬇️ Download Gambar</button>
+                    <button class="btn" id="againBtn" style="background:#ff9800">🔁 Main Lagi</button>
+                </div>
+            </div>
+        </section>
+
+        <footer>© Ambeco. 2025</footer>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script>
+        /***************
+         * DATA GAMBAR *
+         ***************/
+        const IMAGE_POOL = [
+            "https://i.imgur.com/beq4gDq.png",
+            "https://i.imgur.com/gmmudBq.png",
+            "https://i.imgur.com/sB9Dxr9.png",
+            "https://i.imgur.com/PmUcNeY.png",
+            "https://i.imgur.com/FATrsIt.png",
+            "https://i.imgur.com/zqHaP5t.png",
+            "https://i.imgur.com/uqc6Eu1.png",
+            "https://i.imgur.com/qlWS6o0.png",
+            "https://i.imgur.com/1yiMO7f.png",
+            "https://i.imgur.com/VZOKJEb.png",
+            "https://i.imgur.com/t72Jh7s.png",
+            "https://i.imgur.com/jSH4JDp.png",
+            "https://i.imgur.com/dRwcHy7.png",
+            "https://i.imgur.com/xJtIkAq.png",
+            "https://i.imgur.com/v4lRhFg.png",
+            "https://i.imgur.com/tegMvS3.png",
+            "https://i.imgur.com/8uVVQwt.png",
+            "https://i.imgur.com/HPLNn9f.png",
+            "https://i.imgur.com/mvsY7aa.png",
+            "https://i.imgur.com/rZgihW1.png"
+        ];
+
+        const LEVELS = {
+            1: { pairs: 4, time: 60, cols: 4 },
+            2: { pairs: 6, time: 90, cols: 4 },
+            3: { pairs: 10, time: 120, cols: 5 }
+        };
+
+        // ====== STATE ======
+        let level = 1;
+        let boardData = [];
+        let first = null;
+        let lock = false;
+        let matches = 0;
+        let attempts = 0;
+        let timer = null;
+        let timeLeft = 0;
+
+        // ====== HELPERS ======
+        const $ = sel => document.querySelector(sel);
+        const $$ = sel => document.querySelectorAll(sel);
+        const shuffle = arr => {
+            const a = [...arr];
+            for(let i=a.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+            return a;
+        }
+        const pad = n => String(n).padStart(2,'0');
+
+        function show(screenId){
+            $$('.screen').forEach(s=>s.classList.remove('show'));
+            $("#"+screenId).classList.add('show');
+        }
+
+        // ====== START FLOW ======
+        $$('#levelBtns button').forEach(btn=>{
+            btn.addEventListener('click',()=>{
+                $$('#levelBtns button').forEach(b=>b.classList.remove('active'));
+                btn.classList.add('active');
+                level = Number(btn.dataset.level);
+            });
+        });
+
+        $('#howBtn').addEventListener('click',()=>{
+            const el = $('#how');
+            el.style.display = el.style.display==='none' ? 'block' : 'none';
+        });
+
+        $('#playBtn').addEventListener('click', startGame);
+
+        function startGame(){
+            const L = LEVELS[level];
+            const chosen = IMAGE_POOL.slice(0, L.pairs);
+            const tiles = shuffle([...chosen, ...chosen]).map((src, idx)=>({ id: idx+"_"+Math.random().toString(36).slice(2,7), src }));
+            boardData = tiles;
+            matches = 0; attempts = 0; first = null; lock = false;
+            $('#pairTotal').textContent = L.pairs;
+            $('#matchCount').textContent = 0;
+            $('#attempts').textContent = 0;
+
+            renderBoard();
+            show('game');
+            startTimer(L.time);
+        }
+
+        function renderBoard(){
+            const board = $('#board');
+            board.innerHTML = '';
+            board.dataset.level = level;
+            boardData.forEach(tile=>{
+                const el = document.createElement('div');
+                el.className = 'tile';
+                el.innerHTML = `
+                    <div class="front"></div>
+                    <div class="back"><img loading="lazy" src="${tile.src}" alt="kartu"/></div>
+                `;
+                el.addEventListener('click',()=>flip(el, tile));
+                board.appendChild(el);
+            });
+        }
+
+        function flip(el, tile){
+            if(lock || el.classList.contains('flipped')) return;
+            el.classList.add('flipped');
+
+            if(!first){
+                first = { el, tile };
+                return;
+            }
+
+            attempts++; $('#attempts').textContent = attempts;
+            if(first.tile.src === tile.src){
+                matches++; $('#matchCount').textContent = matches;
+                first = null;
+                if(matches === LEVELS[level].pairs){
+                    finish(true);
+                }
+            } else {
+                lock = true;
+                setTimeout(()=>{
+                    el.classList.remove('flipped');
+                    first.el.classList.remove('flipped');
+                    first = null; lock = false;
+                }, 700);
+            }
+        }
+
+        function startTimer(seconds){
+            clearInterval(timer);
+            timeLeft = seconds;
+            updateTime();
+            timer = setInterval(()=>{
+                timeLeft--; updateTime();
+                if(timeLeft <= 0){ clearInterval(timer); finish(false); }
+            },1000);
+        }
+
+        function updateTime(){
+            const m = Math.floor(timeLeft/60), s = timeLeft%60;
+            $('#time').textContent = `${pad(m)}:${pad(s)}`;
+        }
+
+        function finish(completed){
+            clearInterval(timer);
+            const L = LEVELS[level];
+            const done = completed ? 'Selesai!' : 'Waktu Habis!';
+            const headline = `${done} Level ${level}`;
+            const line = `Cocok: ${matches}/${L.pairs} | Percobaan: ${attempts} | Sisa Waktu: ${Math.max(0,timeLeft)}s`;
+
+            let badge = '🍪 Pemula Kuliner';
+            const efficiency = matches>0 ? (matches/Math.max(1,attempts)) : 0;
+            if(completed && efficiency >= 0.7) badge = '🍡 Pecinta Jajan Pasar';
+            if(completed && efficiency >= 0.85) badge = '🥇 Master Kuliner Nusantara';
+
+            $('#headline').textContent = headline;
+            $('#scoreLine').textContent = line;
+            $('#badge').textContent = badge;
+
+            html2canvas(document.querySelector('#shareCard')).then(canvas=>{
+                $('#sharePreview').src = canvas.toDataURL('image/png');
+                $('#sharePreview').dataset.dataUrl = canvas.toDataURL('image/png');
+            });
+
+            show('score');
+        }
+
+        // ====== SHARE ======
+        async function shareSystem(){
+            const dataUrl = $('#sharePreview').dataset.dataUrl;
+            const text = `Aku main Ambeco Memory Match (Level ${level}) — Cocok: ${matches}/${LEVELS[level].pairs}, Percobaan: ${attempts}. Coba kamu juga!`;
+            const blob = await (await fetch(dataUrl)).blob();
+            const file = new File([blob], 'skor-ambeco.png', { type: 'image/png' });
+
+            if(navigator.canShare && navigator.canShare({ files: [file] })){
+                try{
+                    await navigator.share({ title:'Ambeco Memory Match', text, files:[file], url: location.href });
+                }catch(e){ console.log('Share dibatalkan', e); }
+            } else if(navigator.share){
+                try{ await navigator.share({ title:'Ambeco Memory Match', text, url: location.href }); }catch(e){ }
+            } else {
+                downloadImage();
+                alert('Gambar skor diunduh. Bagikan manual ke IG/WA ya!');
+            }
+        }
+
+        function downloadImage(){
+            const dataUrl = $('#sharePreview').dataset.dataUrl;
+            const a = document.createElement('a');
+            a.href = dataUrl; a.download = 'skor-ambeco.png'; a.click();
+        }
+
+        function shareWhatsApp(){
+            const msg = `Aku main Ambeco Memory Match (Level ${level}) — Cocok: ${matches}/${LEVELS[level].pairs}, Percobaan: ${attempts}. Coba kamu juga! ${location.href}`;
+            const url = 'https://wa.me/?text=' + encodeURIComponent(msg);
+            window.open(url, '_blank');
+        }
+
+        $('#shareBtn').addEventListener('click', shareSystem);
+        $('#downloadBtn').addEventListener('click', downloadImage);
+        $('#waBtn').addEventListener('click', shareWhatsApp);
+        $('#againBtn').addEventListener('click', ()=>{ show('start'); });
+    </script>
+</body>
+</html>
